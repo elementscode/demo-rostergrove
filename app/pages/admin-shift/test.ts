@@ -1,9 +1,9 @@
-import { test, assert, equal, sql, ForbiddenError, ValidationError } from "@elements/app";
+import { test, assert, equal, ForbiddenError, ValidationError, db } from "@elements/app";
 import { joinShift, setCheckIn, removeSignup, cancelShift } from "#app/shared/services/shifts";
 import { makeUser, makeShift, signInAs, statusOf } from "#app/shared/services/fixtures";
 
 function signupId(shiftId: string, userId: string): string {
-  return sql<{ id: string }>(`select id from signups where shiftId = ${shiftId} and userId = ${userId}`).firstOrThrow().id;
+  return db.query<{ id: string }>`select id from signups where shiftId = ${shiftId} and userId = ${userId}`.firstOrThrow().id;
 }
 
 test("roster", () => {
@@ -17,10 +17,10 @@ test("roster", () => {
     let id = signupId(shift.id, volunteer);
 
     setCheckIn(id, true);
-    assert(sql<{ at: Date | null }>(`select checkedInAt as at from signups where id = ${id}`).firstOrThrow().at !== null);
+    assert(db.query<{ at: Date | null }>`select checkedInAt as at from signups where id = ${id}`.firstOrThrow().at !== null);
 
     setCheckIn(id, false);
-    equal(sql<{ at: Date | null }>(`select checkedInAt as at from signups where id = ${id}`).firstOrThrow().at, null);
+    equal(db.query<{ at: Date | null }>`select checkedInAt as at from signups where id = ${id}`.firstOrThrow().at, null);
   });
 
   test("check-in waits for the day of the shift", () => {
@@ -83,7 +83,7 @@ test("roster", () => {
     signInAs(makeUser("Dana D", "coordinator"));
     cancelShift(shift.id);
 
-    assert(sql(`select 1 from shifts where id = ${shift.id}`).empty());
-    assert(sql(`select 1 from signups where shiftId = ${shift.id}`).empty());
+    assert(db.query`select 1 from shifts where id = ${shift.id}`.empty());
+    assert(db.query`select 1 from signups where shiftId = ${shift.id}`.empty());
   });
 });

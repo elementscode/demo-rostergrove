@@ -1,4 +1,4 @@
-import { test, assert, equal, sql, session, ValidationError } from "@elements/app";
+import { test, assert, equal, session, ValidationError, db } from "@elements/app";
 import { signup, normalizePhone } from "#app/shared/services/auth";
 import { emailOf, makeUser } from "#app/shared/services/fixtures";
 
@@ -6,9 +6,9 @@ test("signup", () => {
   test("creates a volunteer with name, email and phone, and signs them in", () => {
     signup({ name: " Pat Park ", email: "Pat@Example.org", phone: "(312) 555-0199", password: "longenough" });
 
-    let user = sql<{ name: string; email: string; phone: string; role: string }>(`
+    let user = db.query<{ name: string; email: string; phone: string; role: string }>`
       select name, email, phone, role from users where email = 'pat@example.org'
-    `).firstOrThrow();
+    `.firstOrThrow();
 
     equal(user, { name: "Pat Park", email: "pat@example.org", phone: "3125550199", role: "volunteer" });
     equal(session.get("userName"), "Pat Park");

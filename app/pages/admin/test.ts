@@ -1,4 +1,4 @@
-import { test, equal, sql } from "@elements/app";
+import { test, equal, db } from "@elements/app";
 import { csvField, hoursCsv, hoursReport } from "./hours-csv";
 import { emailOf, makeUser, makeShift } from "#app/shared/services/fixtures";
 import { countsFor } from "#app/shared/lib/roster";
@@ -19,8 +19,8 @@ test("hours export", () => {
     let long = makeShift({ startsAt: new Date("2025-06-02T15:00:00Z"), hours: 4 });
     let short = makeShift({ startsAt: new Date("2025-06-09T15:00:00Z"), hours: 2.5 });
 
-    sql(`insert into signups (shiftId, userId, checkedInAt) values (${long.id}, ${a}, now()), (${short.id}, ${a}, now())`);
-    sql(`insert into signups (shiftId, userId, checkedInAt) values (${short.id}, ${b}, now())`);
+    db.query`insert into signups (shiftId, userId, checkedInAt) values (${long.id}, ${a}, now()), (${short.id}, ${a}, now())`;
+    db.query`insert into signups (shiftId, userId, checkedInAt) values (${short.id}, ${b}, now())`;
 
     // The report covers every volunteer; this test follows its own three.
     let rows = hoursReport(2025).filter((r) => names.includes(r.name));

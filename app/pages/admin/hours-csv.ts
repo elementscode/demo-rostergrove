@@ -1,4 +1,4 @@
-import { Request, Response, sql } from "@elements/app";
+import { Request, Response, db } from "@elements/app";
 import { requireCoordinator } from "#app/shared/services/auth";
 import { TIME_ZONE } from "#app/shared/lib/format";
 
@@ -20,7 +20,7 @@ export function csvField(value: string | number | null): string {
 
 /** Hours from checked-in shifts, per volunteer, for one calendar year. */
 export function hoursReport(year: number): HoursRow[] {
-  return sql<HoursRow>(`
+  return db.query<HoursRow>`
     select u.name, u.email, u.phone,
            count(s.id)::int as shifts,
            coalesce(round(sum(extract(epoch from s.endsAt - s.startsAt) / 3600)::numeric, 2), 0)::float8 as hours,
@@ -32,7 +32,7 @@ export function hoursReport(year: number): HoursRow[] {
     where u.role = 'volunteer'
     group by u.id
     order by hours desc, u.name
-  `).all();
+  `.all();
 }
 
 export function hoursCsv(rows: HoursRow[]): string {

@@ -1,4 +1,4 @@
-import { LiveTable, sql, tx, ForbiddenError, NotFoundError, ValidationError } from "@elements/app";
+import { LiveTable, sql, ForbiddenError, NotFoundError, ValidationError, db } from "@elements/app";
 import { currentUserIdOrThrow, coordinatorOrThrow } from "#app/shared/services/auth";
 import { ShiftKind, KINDS, dayKey, zonedMoment } from "#app/shared/lib/format";
 
@@ -36,11 +36,11 @@ function readOnly(): never {
 
 /** Shifts from yesterday on: today's roster, and everything upcoming. */
 export let shifts: LiveTable<Shift> = new LiveTable<Shift>({
-  select: () => sql<Shift>(`
+  select: () => sql`
     select id, kind, startsAt, endsAt, location, capacity, seriesId
     from shifts
     where endsAt > now() - interval '1 day'
-  `),
+  `,
   insert: readOnly,
   update: readOnly,
   delete: readOnly,
@@ -48,12 +48,12 @@ export let shifts: LiveTable<Shift> = new LiveTable<Shift>({
 
 /** Who holds each spot, with no contact details: every volunteer's page hears this. */
 export let signups: LiveTable<Signup> = new LiveTable<Signup>({
-  select: () => sql<Signup>(`
+  select: () => sql`
     select g.id, g.shiftId, g.userId, g.status, g.checkedInAt, g.createdAt
     from signups g
     join shifts s on s.id = g.shiftId
     where s.endsAt > now() - interval '1 day'
-  `),
+  `,
   insert: readOnly,
   update: readOnly,
   delete: readOnly,
@@ -63,7 +63,7 @@ export let signups: LiveTable<Signup> = new LiveTable<Signup>({
 export let roster: LiveTable<RosterEntry> = new LiveTable<RosterEntry>({
   table: "signups",
   channel: "roster",
-  select: (partition: { shiftId?: string }) => sql<RosterEntry>(`
+  select: (partition: { shiftId?: string }) => sql`
     select g.id, g.shiftId, g.userId, g.status, g.checkedInAt, g.createdAt,
            u.name, u.email, u.phone
     from signups g
@@ -71,14 +71,14 @@ export let roster: LiveTable<RosterEntry> = new LiveTable<RosterEntry>({
     where g.shiftId = ${partition.shiftId ?? null}
        or (${partition.shiftId ?? null}::uuid is null
            and g.shiftId in (select id from shifts where endsAt > now() - interval '1 day'))
-  `),
+  `,
   insert: readOnly,
   update: readOnly,
   delete: readOnly,
 });
 
 function lockShift(shiftId: string): Shift {
-  let shift = sql<Shift>(`select * from shifts where id = ${shiftId} for update`).first();
+  let shift = db.query<Shift>`select * from shifts where id = ${shiftId} for update`.first();
 
   if (!shift) {
     throw new NotFoundError("That shift no longer exists.");
@@ -96,26 +96,26 @@ function lockShift(shiftId: string): Shift {
 export function joinShift(shiftId: string): Signup["status"] {
   let userId = currentUserIdOrThrow();
 
-  return tx(() => {
+  return db.tx(() => {
     let shift = lockShift(shiftId);
 
     if (shift.startsAt.getTime() <= Date.now()) {
       throw new ValidationError("That shift has already started.");
     }
 
-    let onShift = !sql(`select 1 from signups where shiftId = ${shiftId} and userId = ${userId}`).empty();
+    let onShift = !db.query`select 1 from signups where shiftId = ${shiftId} and userId = ${userId}`.empty();
 
     if (onShift) {
       throw new ValidationError("You're already on this shift.");
     }
 
-    let taken = sql<{ n: number }>(`
+    let taken = db.query<{ n: number }>`
       select count(*)::int as n from signups where shiftId = ${shiftId} and status = 'confirmed'
-    `).firstOrThrow();
+    `.firstOrThrow();
 
     let status: Signup["status"] = taken.n < shift.capacity ? "confirmed" : "waitlist";
 
-    sql(`insert into signups (shiftId, userId, status) values (${shiftId}, ${userId}, ${status})`);
+    db.query`insert into signups (shiftId, userId, status) values (${shiftId}, ${userId}, ${status})`;
 
     return status;
   });
@@ -126,12 +126,12 @@ export function joinShift(shiftId: string): Signup["status"] {
 export function leaveShift(shiftId: string) {
   let userId = currentUserIdOrThrow();
 
-  tx(() => {
+  db.tx(() => {
     let shift = lockShift(shiftId);
 
-    let left = sql<Signup>(`
+    let left = db.query<Signup>`
       delete from signups where shiftId = ${shiftId} and userId = ${userId} returning *
-    `).first();
+    `.first();
 
     if (left?.status === "confirmed") {
       fillOpenSpots(shift);
@@ -141,7 +141,7 @@ export function leaveShift(shiftId: string) {
 
 /** Moves waitlisted volunteers up, oldest first, until the shift is full. */
 function fillOpenSpots(shift: Shift) {
-  sql(`
+  db.query`
     update signups set status = 'confirmed'
     where id in (
       select id from signups
@@ -151,7 +151,7 @@ function fillOpenSpots(shift: Shift) {
         select count(*) from signups where shiftId = ${shift.id} and status = 'confirmed'
       ))
     )
-  `);
+  `;
 }
 
 /** Marks a confirmed volunteer as arrived, or undoes it. Only on the day of the shift. */
@@ -159,10 +159,10 @@ function fillOpenSpots(shift: Shift) {
 export function setCheckIn(signupId: string, checkedIn: boolean) {
   coordinatorOrThrow();
 
-  let row = sql<{ status: string; startsAt: Date }>(`
+  let row = db.query<{ status: string; startsAt: Date }>`
     select g.status, s.startsAt from signups g join shifts s on s.id = g.shiftId
     where g.id = ${signupId}
-  `).first();
+  `.first();
 
   if (!row) {
     throw new NotFoundError("That signup no longer exists.");
@@ -176,10 +176,10 @@ export function setCheckIn(signupId: string, checkedIn: boolean) {
     throw new ValidationError("Check-in opens on the day of the shift.");
   }
 
-  sql(`
+  db.query`
     update signups set checkedInAt = ${checkedIn ? new Date() : null}
     where id = ${signupId}
-  `);
+  `;
 }
 
 export interface NewShiftForm {
@@ -240,8 +240,8 @@ export function createShifts(form: NewShiftForm): number {
     throw new ValidationError({ date: ["That time has already passed."] });
   }
 
-  return tx(() => {
-    let seriesId = weeks > 1 ? sql<{ id: string }>(`select uuidGenerateV7() as id`).firstOrThrow().id : null;
+  return db.tx(() => {
+    let seriesId = weeks > 1 ? db.query<{ id: string }>`select uuidGenerateV7() as id`.firstOrThrow().id : null;
 
     for (let week = 0; week < weeks; week++) {
       let day = new Date(`${form.date}T12:00:00Z`);
@@ -249,11 +249,11 @@ export function createShifts(form: NewShiftForm): number {
 
       let date = day.toISOString().slice(0, 10);
 
-      sql(`
+      db.query`
         insert into shifts (kind, startsAt, endsAt, location, capacity, seriesId)
         values (${form.kind}, ${zonedMoment(date, form.startTime)}, ${zonedMoment(date, form.endTime)},
                 ${location}, ${capacity}, ${seriesId})
-      `);
+      `;
     }
 
     return weeks;
@@ -265,16 +265,16 @@ export function createShifts(form: NewShiftForm): number {
 export function cancelShift(shiftId: string) {
   coordinatorOrThrow();
 
-  tx(() => {
+  db.tx(() => {
     lockShift(shiftId);
-    sql(`delete from signups where shiftId = ${shiftId}`);
-    sql(`delete from shifts where id = ${shiftId}`);
+    db.query`delete from signups where shiftId = ${shiftId}`;
+    db.query`delete from shifts where id = ${shiftId}`;
   });
 }
 
 /** Hours from shifts the volunteer was checked in for, this calendar year. */
 export function hoursThisYear(userId: string): { hours: number; shifts: number } {
-  return sql<{ hours: number; shifts: number }>(`
+  return db.query<{ hours: number; shifts: number }>`
     select coalesce(sum(extract(epoch from s.endsAt - s.startsAt) / 3600), 0)::float8 as hours,
            count(*)::int as shifts
     from signups g
@@ -282,7 +282,7 @@ export function hoursThisYear(userId: string): { hours: number; shifts: number }
     where g.userId = ${userId}
       and g.checkedInAt is not null
       and s.startsAt >= date_trunc('year', now() at time zone 'America/Chicago') at time zone 'America/Chicago'
-  `).firstOrThrow();
+  `.firstOrThrow();
 }
 
 /** Takes a volunteer off a shift for them. The first person waiting moves up. */
@@ -290,15 +290,15 @@ export function hoursThisYear(userId: string): { hours: number; shifts: number }
 export function removeSignup(signupId: string) {
   coordinatorOrThrow();
 
-  tx(() => {
-    let signup = sql<Signup>(`select * from signups where id = ${signupId}`).first();
+  db.tx(() => {
+    let signup = db.query<Signup>`select * from signups where id = ${signupId}`.first();
 
     if (!signup) {
       return;
     }
 
     let shift = lockShift(signup.shiftId);
-    sql(`delete from signups where id = ${signupId}`);
+    db.query`delete from signups where id = ${signupId}`;
 
     if (signup.status === "confirmed") {
       fillOpenSpots(shift);

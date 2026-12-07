@@ -1,4 +1,4 @@
-import { Job, email, sql } from "@elements/app";
+import { Job, email, db } from "@elements/app";
 import ShiftReminderEmail from "#app/emails/shift-reminder";
 import { TIME_ZONE, KIND_LABELS, ShiftKind, formatDay, formatTimeRange } from "#app/shared/lib/format";
 
@@ -16,7 +16,7 @@ interface Due {
 
 /** Confirmed signups on tomorrow's shifts (in the food bank's zone) not yet reminded. */
 export function dueReminders(): Due[] {
-  return sql<Due>(`
+  return db.query<Due>`
     select g.id, u.name, u.email, s.kind, s.startsAt, s.endsAt, s.location
     from signups g
     join shifts s on s.id = g.shiftId
@@ -25,7 +25,7 @@ export function dueReminders(): Due[] {
       and g.remindedAt is null
       and (s.startsAt at time zone ${TIME_ZONE})::date = (now() at time zone ${TIME_ZONE})::date + 1
     order by s.startsAt
-  `).all();
+  `.all();
 }
 
 /**
@@ -51,7 +51,7 @@ export class SendShiftRemindersJob extends Job<SendShiftRemindersJobFields> {
         }),
       });
 
-      sql(`update signups set remindedAt = now() where id = ${due.id}`);
+      db.query`update signups set remindedAt = now() where id = ${due.id}`;
     }
   }
 }

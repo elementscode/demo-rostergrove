@@ -1,4 +1,4 @@
-import { test, assert, equal, sql, ForbiddenError, ValidationError } from "@elements/app";
+import { test, assert, equal, ForbiddenError, ValidationError, db } from "@elements/app";
 import { createShifts, NewShiftForm } from "#app/shared/services/shifts";
 import { makeUser, signInAs } from "#app/shared/services/fixtures";
 import { dayKey } from "#app/shared/lib/format";
@@ -21,9 +21,9 @@ test("new shift", () => {
     signInAs(makeUser("Dana D", "coordinator"));
     equal(createShifts(form()), 1);
 
-    let row = sql<{ n: number; series: number }>(`
+    let row = db.query<{ n: number; series: number }>`
       select count(*)::int as n, count(seriesId)::int as series from shifts where location = 'Main Warehouse'
-    `).firstOrThrow();
+    `.firstOrThrow();
     equal(row, { n: 1, series: 0 });
   });
 
@@ -31,9 +31,9 @@ test("new shift", () => {
     signInAs(makeUser("Dana D", "coordinator"));
     createShifts(form({ weeks: 4 }));
 
-    let rows = sql<{ startsAt: Date; seriesId: string }>(`
+    let rows = db.query<{ startsAt: Date; seriesId: string }>`
       select startsAt, seriesId from shifts where location = 'Main Warehouse' order by startsAt
-    `).all();
+    `.all();
 
     equal(rows.length, 4);
     equal(new Set(rows.map((r) => r.seriesId)).size, 1);
@@ -50,7 +50,7 @@ test("new shift", () => {
     let year = new Date().getFullYear() + 1;
     createShifts(form({ date: `${year}-01-15`, startTime: "09:00", endTime: "12:00" }));
 
-    let row = sql<{ startsAt: Date }>(`select startsAt from shifts where location = 'Main Warehouse'`).firstOrThrow();
+    let row = db.query<{ startsAt: Date }>`select startsAt from shifts where location = 'Main Warehouse'`.firstOrThrow();
     equal(row.startsAt.toISOString(), `${year}-01-15T15:00:00.000Z`);
   });
 

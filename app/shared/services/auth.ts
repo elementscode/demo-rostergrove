@@ -1,4 +1,4 @@
-import { sql, session, AuthError, ForbiddenError, ValidationError, redirect } from "@elements/app";
+import { session, AuthError, ForbiddenError, ValidationError, redirect, db } from "@elements/app";
 
 export const MIN_PASSWORD = 8;
 
@@ -39,11 +39,9 @@ export function signin(email: string, password: string): SessionUser["role"] {
     throw new AuthError("Enter your email and password.");
   }
 
-  let user = sql<SessionUser>(
-    `select id, name, role from users
+  let user = db.query<SessionUser>`select id, name, role from users
      where email = ${address}
-       and passwordHash = crypt(${password}, passwordHash)`,
-  ).first();
+       and passwordHash = crypt(${password}, passwordHash)`.first();
 
   if (!user) {
     throw new AuthError("That email and password don't match.");
@@ -81,17 +79,15 @@ export function signup(form: SignupForm) {
     throw new ValidationError(errors);
   }
 
-  let taken = !sql(`select 1 from users where email = ${address}`).empty();
+  let taken = !db.query`select 1 from users where email = ${address}`.empty();
 
   if (taken) {
     throw new ValidationError({ email: ["That email is already registered. Sign in instead."] });
   }
 
-  let user = sql<{ id: string }>(
-    `insert into users (name, email, phone, passwordHash)
+  let user = db.query<{ id: string }>`insert into users (name, email, phone, passwordHash)
      values (${name}, ${address}, ${phone}, crypt(${form.password}, genSalt('bf', 12)))
-     returning id`,
-  ).firstOrThrow();
+     returning id`.firstOrThrow();
 
   session.login({ userId: user.id, userName: name, role: "volunteer" });
 }
@@ -110,7 +106,7 @@ export function currentUserIdOrThrow(): string {
 
 /** Checks the role against the database, not the session, so a demotion takes effect at once. */
 export function isCoordinator(userId: string): boolean {
-  return !sql(`select 1 from users where id = ${userId} and role = 'coordinator'`).empty();
+  return !db.query`select 1 from users where id = ${userId} and role = 'coordinator'`.empty();
 }
 
 export function coordinatorOrThrow(): string {

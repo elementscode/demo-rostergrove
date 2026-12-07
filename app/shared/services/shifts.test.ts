@@ -1,4 +1,4 @@
-import { test, assert, equal, sql, session, AuthError, ValidationError } from "@elements/app";
+import { test, assert, equal, session, AuthError, ValidationError, db } from "@elements/app";
 import { joinShift, leaveShift, hoursThisYear } from "#app/shared/services/shifts";
 import { makeUser, makeShift, signInAs, statusOf } from "#app/shared/services/fixtures";
 
@@ -104,8 +104,8 @@ test("hours this year count checked-in shifts only", () => {
   let served = makeShift({ startsInHours: 0, hours: 3 });
   let missed = makeShift({ startsInHours: -54, hours: 4 });
 
-  sql(`insert into signups (shiftId, userId, checkedInAt) values (${served.id}, ${user}, now())`);
-  sql(`insert into signups (shiftId, userId) values (${missed.id}, ${user})`);
+  db.query`insert into signups (shiftId, userId, checkedInAt) values (${served.id}, ${user}, now())`;
+  db.query`insert into signups (shiftId, userId) values (${missed.id}, ${user})`;
 
   let result = hoursThisYear(user);
   equal(result.shifts, 1);
