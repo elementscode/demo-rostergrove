@@ -1,12 +1,10 @@
 ![Volunteer shift signup with waitlists, built by Claude Code on Elements: the coordinator's two-week schedule with full shifts, waitlists and short-staffed shifts highlighted.](https://elements.dev/demos/01a0f414-f68d-7b61-a239-9af19d397d92/poster?v=ed1666d09742)
 
-# Volunteer shift signup with waitlists, built by Claude Code on Elements
+# Build your own volunteer signup app
 
-> Rostergrove is a full-stack app built with Claude Code on Elements.
+This repo is a finished volunteer signup app, built by Claude Code on Elements. One command runs your own copy. Use the app as it is, or ask Claude Code for the changes you want.
 
-Volunteers pick up shifts with live spots left, waitlists and day-before reminders; coordinators set weekly shifts, check people in and export hours.
-
-Use this demo as inspiration, or as the starting point for your own app. Your agent creates a new app with this one as the scaffold, and you prompt it to add whatever features you want. The [demo page](https://elements.dev/demos/01a0f414-f68d-7b61-a239-9af19d397d92) has the prompt that built this app.
+Volunteers pick up shifts with live spots left, waitlists and day-before reminders; coordinators set weekly shifts, check people in and export hours. The [demo page](https://elements.dev/demos/01a0f414-f68d-7b61-a239-9af19d397d92) has the prompt that built this app. The source is MIT licensed.
 
 ## Run it on your machine
 
